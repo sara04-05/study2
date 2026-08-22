@@ -571,20 +571,32 @@
       .join("");
   }
 
+  function rawIntDigits(input, base, width) {
+    var s = String(input || "")
+      .trim()
+      .replace(/^-/, "")
+      .split(".")[0]
+      .replace(/\s/g, "");
+    if (!s) s = "0";
+    var digits = s.split("").map(function (c) {
+      return charToDigit(c);
+    });
+    var w = width || digits.length;
+    return padLeft(digits, w);
+  }
+
   function bm1Complement(input, base, width) {
-    var p = parse(String(input).replace(/^-/, ""), base);
-    if (!p.valid) return { original: input, bm1: "", b: "", steps: [p.error] };
-    var digits = width ? padLeft(p.int, width) : p.int.slice();
-    if (p.frac.length) digits = digits.concat(p.frac);
+    var digits;
+    try {
+      digits = rawIntDigits(input, base, width);
+    } catch (e) {
+      return { original: input, bm1: "", b: "", steps: [e.message] };
+    }
     var inv = digits.map(function (d) {
       return base - 1 - d;
     });
     var ones = inv.map(digitToChar).join("");
-    if (p.frac.length) {
-      var cut = (width || p.int.length);
-      ones = inv.slice(0, cut).map(digitToChar).join("") + "." + inv.slice(cut).map(digitToChar).join("");
-    }
-    var orig = (width ? padLeft(p.int, width) : p.int).map(digitToChar).join("");
+    var orig = digits.map(digitToChar).join("");
     return {
       original: orig,
       bm1: ones,
@@ -599,20 +611,27 @@
 
   function bComplement(input, base, width) {
     var bm1 = bm1Complement(input, base, width);
-    var plus = add(bm1.bm1.replace(".", ""), "1", base);
+    if (!bm1.bm1) return bm1;
+    var w = bm1.original.length;
+    var plus = add(bm1.bm1, "1", base);
+    var digits = parse(String(plus.result).replace(/^-/, ""), base).int;
+    var padded = padLeft(digits, w);
+    if (padded.length > w) padded = padded.slice(padded.length - w);
+    var bstr = padded.map(digitToChar).join("");
     var steps = bm1.steps.concat([
       "B-komplementi = (B−1)-komplementi + 1.",
       "Për binar: komplementi i dytë (2's complement) = komplementi i parë + 1.",
-      bm1.bm1 + " + 1 = " + plus.result,
+      bm1.bm1 + " + 1 = " + bstr,
     ]);
-    return { original: bm1.original, bm1: bm1.bm1, b: plus.result, steps: steps };
+    return { original: bm1.original, bm1: bm1.bm1, b: bstr, steps: steps };
   }
 
   function onesComplement(input, width) {
     return bm1Complement(input, 2, width);
   }
   function twosComplement(input, width) {
-    return bComplement(input, 2, width);
+    var raw = String(input || "").replace(/^-/, "").split(".")[0];
+    return bComplement(input, 2, width || raw.length);
   }
 
   function subtractByComplement(minuend, subtrahend, base, kind) {
@@ -933,7 +952,7 @@
     }
     expect("1110.11 bin→dec", convert("1110.11", 2, 10).output, "14.75");
     expect("154.8125 dec→hex", convert("154.8125", 10, 16).output, "9A.D");
-    expect("3724.61 oct→dec", convert("3724.61", 8, 10).output, "2004.090625");
+    expect("3724.61 oct→dec", convert("3724.61", 8, 10).output, "2004.765625");
     expect("9A.D hex→dec", convert("9A.D", 16, 10).output, "154.8125");
     expect("1111011.011 bin→hex", convert("1111011.011", 2, 16).output, "7B.6");
     expect("111011.11011 bin→oct", convert("111011.11011", 2, 8).output, "73.66");
