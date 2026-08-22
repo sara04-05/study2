@@ -7,7 +7,26 @@
   var view = document.getElementById("view");
   var sidebar = document.getElementById("sidebar");
   var overlay = document.getElementById("overlay");
+  var scrim = document.getElementById("scrim");
+  var hamburger = document.querySelector(".hamburger");
   var ui = { exam: null, quiz: null, practice: null, teach: null, flashFront: true };
+
+  function setMenu(open) {
+    sidebar.classList.toggle("open", !!open);
+    document.body.classList.toggle("menu-open", !!open);
+    if (hamburger) hamburger.setAttribute("aria-expanded", open ? "true" : "false");
+    if (scrim) scrim.hidden = !open;
+  }
+  function wrapTables(root) {
+    if (!root) return;
+    root.querySelectorAll("table").forEach(function (tbl) {
+      if (tbl.closest(".table-scroll") || tbl.closest(".col-arith")) return;
+      var wrap = document.createElement("div");
+      wrap.className = "table-scroll";
+      tbl.parentNode.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    });
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -1247,6 +1266,7 @@
   }
 
   function render() {
+    setMenu(false);
     applyTheme();
     drawSidebar();
     var r = parseRoute();
@@ -1294,6 +1314,7 @@
       });
     }
     overlay.innerHTML = S.get().onboarded ? "" : onboardHTML();
+    wrapTables(view);
     S.touchStreak();
   }
 
@@ -1322,7 +1343,7 @@
     var act = t.getAttribute("data-act");
     var st = S.get();
 
-    if (act === "menu") sidebar.classList.toggle("open");
+    if (act === "menu") setMenu(!sidebar.classList.contains("open"));
     if (act === "theme") {
       S.setTheme(st.theme === "dark" ? "light" : "dark");
       applyTheme();
@@ -1581,10 +1602,16 @@
       ui.teach = { n: 45, remainders: [], phase: "method" };
       document.getElementById("teach-box").innerHTML = teachStep();
     }
+    wrapTables(view);
   });
 
+  if (scrim) {
+    scrim.addEventListener("click", function () {
+      setMenu(false);
+    });
+  }
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") sidebar.classList.remove("open");
+    if (e.key === "Escape") setMenu(false);
   });
 
   window.addEventListener("hashchange", render);

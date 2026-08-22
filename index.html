@@ -2,7 +2,7 @@
 <html lang="sq">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Sistemet Numerike — tutor interaktiv</title>
   <meta name="description" content="Platformë interaktive për Sistemet Numerike: binar, oktal, decimal, heksadecimal, komplemente, numra me shenjë dhe floating-point." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23d4a054' width='32' height='32' rx='6'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' fill='%231a1208'%3E01%3C/text%3E%3C/svg%3E" />
@@ -10,13 +10,14 @@
 </head>
 <body>
   <a class="skip" href="#view">Kalo te përmbajtja</a>
-  <button type="button" class="btn hamburger" data-act="menu" aria-label="Hap menynë">☰</button>
+  <button type="button" class="btn hamburger" data-act="menu" aria-label="Hap menynë" aria-controls="sidebar" aria-expanded="false">☰</button>
   <div class="app">
     <aside class="sidebar" id="sidebar"></aside>
     <main class="main">
       <div id="view" tabindex="-1"></div>
     </main>
   </div>
+  <div id="scrim" class="scrim" hidden></div>
   <div id="overlay"></div>
   <script src="js/math.js"></script>
   <script src="js/store.js"></script>
