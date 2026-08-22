@@ -4,6 +4,7 @@
   var M = SN.math;
   var S = SN.store;
   var C = SN.content;
+  var T = SN.tutor;
   var view = document.getElementById("view");
   var sidebar = document.getElementById("sidebar");
   var overlay = document.getElementById("overlay");
@@ -80,6 +81,7 @@
       (st.theme === "light" ? "Errët" : "Dritë") +
       "</button>" +
       '<a class="btn" href="#/flash">Karta</a>' +
+      '<a class="btn" href="#/quiz">Kuiz</a>' +
       '<a class="btn" href="#/converter">Konvertues</a>' +
       '<a class="btn" href="#/teach">Mësojma</a>' +
       "</div>" +
@@ -143,6 +145,12 @@
       cardStat("Ushtrime", String(st.practice.solved), "Saktësi " + Math.round(S.accuracy() * 100) + "%") +
       cardStat("Seria", String(st.streak) + " ditë", "XP " + st.xp) +
       "</div>" +
+      '<div class="grid g4" style="margin-top:1rem">' +
+      cardStat("Kuize", String((st.stats && st.stats.quizzes) || st.quizHistory.length), (st.stats && st.stats.questions ? st.stats.correct + "/" + st.stats.questions + " pyetje" : "ende pa kuiz")) +
+      cardStat("Karta", String(st.flash.mastered || Object.keys(st.flash.known || {}).length), (st.flash.reviewed || 0) + " rishikime") +
+      cardStat("Më e fortë", T.topicLabel(S.strongest() || "—"), "") +
+      cardStat("Më e dobët", T.topicLabel(weak || "—"), '<a class="btn" href="#/practice/weak">Ushtrim pikat e dobëta</a>') +
+      "</div>" +
       '<div class="grid g2" style="margin-top:1rem">' +
       '<article class="card"><h2>Vazhdo mësimin</h2><p>' +
       esc(last.title) +
@@ -161,7 +169,9 @@
       '<a class="btn" href="#/practice/bin-add">Aritmetikë binare</a>' +
       '<a class="btn" href="#/practice/hex-add">Aritmetikë hex</a>' +
       '<a class="btn" href="#/practice/twos">Sfida e komplementit</a>' +
-      '<a class="btn" href="#/quiz">Kuiz i përzier</a></div></article>' +
+      '<a class="btn" href="#/quiz">Kuiz i përzier</a>' +
+      '<a class="btn" href="#/flash">Karta</a>' +
+      '<a class="btn" href="#/exam">Fillo provimin</a></div></article>' +
       "</div>" +
       '<div class="grid g2" style="margin-top:1rem">' +
       '<article class="card"><h2>Harta e kursit</h2><div class="path">' +
@@ -194,14 +204,24 @@
   }
   function dailyChallenge() {
     var d = S.today();
+    var st = S.get();
+    var kinds = ["2->16", "10->2", "bin-add", "twos", "16->2", "comp-sub", "hex-add"];
     var seed = 0;
     var i;
     for (i = 0; i < d.length; i++) seed += d.charCodeAt(i);
-    var kinds = ["2->16", "10->2", "bin-add", "twos", "16->2"];
     var kind = kinds[seed % kinds.length];
+    if (st.daily && st.daily.date === d && st.daily.pack) {
+      return st.daily.pack;
+    }
     if (!ui._daily || ui._daily.date !== d) {
-      var p = M.randomProblem(kind, "medium");
+      var p = T.generateExercise(kind, "medium");
       ui._daily = { date: d, p: p };
+      st.daily = {
+        date: d,
+        done: st.daily && st.daily.date === d && st.daily.done,
+        pack: { prompt: p.prompt, answer: p.answer, to: p.to, base: p.base, kind: p.kind, topic: p.topic, question: p.question },
+      };
+      S.save();
     }
     return ui._daily.p;
   }
@@ -283,7 +303,23 @@
       '<section class="section card"><h2>H. Mini-kuiz</h2>' +
       miniQuiz(L) +
       "</section>" +
+      studyRow(id) +
       navLessons(id)
+    );
+  }
+
+  function studyRow(lessonId) {
+    var topic = (T.LESSON_TOPIC && T.LESSON_TOPIC[lessonId]) || "mixed";
+    return (
+      '<p class="row study-actions" style="margin-top:1rem">' +
+      '<a class="btn primary" href="#/practice/' +
+      topic +
+      '">Ushtrim i kësaj teme</a>' +
+      '<a class="btn" href="#/quiz/' +
+      topic +
+      '">Merre kuizin</a>' +
+      '<a class="btn" href="#/flash">Karta</a>' +
+      "</p>"
     );
   }
 
@@ -516,7 +552,12 @@
       from +
       '" data-to="' +
       to +
-      '">Hapat</button></div>' +
+      '">Hapat</button>' +
+      '<button class="btn" data-act="genex" data-from="' +
+      from +
+      '" data-to="' +
+      to +
+      '">Shembull tjetër</button></div>' +
       (from === 10 && to === 2 ? why("div2") + why("mul2") : "") +
       '<div id="cv-out">' +
       stepsHTML(M.convert(val, from, to), from, to) +
@@ -858,7 +899,7 @@
       head +
       body +
       "</table>" +
-      '<p class="row" style="margin-top:1rem"><a class="btn primary" href="#/converter">Konvertues universal</a><a class="btn" href="#/practice/convert">Trainer</a><a class="btn" href="#/teach">Mësojma</a></p>'
+      '<p class="row" style="margin-top:1rem"><a class="btn primary" href="#/converter">Konvertues universal</a><a class="btn" href="#/practice/convert">Trainer</a><a class="btn" href="#/quiz/mixed">Kuiz</a><a class="btn" href="#/flash">Karta</a><a class="btn" href="#/teach">Mësojma</a></p>'
     );
   }
   function pageConvPair(from, to) {
@@ -876,7 +917,12 @@
       from +
       "->" +
       to +
-      '">Ushtrime të këtij lloji</a></p>'
+      '">Ushtrime të këtij lloji</a>' +
+      '<a class="btn" href="#/quiz/' +
+      from +
+      "->" +
+      to +
+      '">Merre kuizin</a></p>'
     );
   }
   function pageConverter() {
@@ -954,7 +1000,8 @@
       '<a class="card" href="#/lesson/hex-arith">Hex mbledhje/zbritje</a>' +
       '<a class="card" href="#/lesson/oct-arith">Oktal mbledhje</a></div>' +
       "<h2>Vizualizues</h2>" +
-      colArith("1011", "1101", 2, "add")
+      colArith("1011", "1101", 2, "add") +
+      '<p class="row"><a class="btn" href="#/practice/bin-add">Ushtrim aritmetike</a><a class="btn" href="#/quiz/bin-add">Kuiz</a></p>'
     );
   }
   function pageComplements() {
@@ -967,7 +1014,8 @@
           return '<a class="card" href="#/lesson/' + L.id + '">' + esc(L.title) + "</a>";
         })
         .join("") +
-      "</div>"
+      "</div>" +
+      '<p class="row"><a class="btn" href="#/practice/twos">Ushtrim komplementesh</a><a class="btn" href="#/quiz/twos">Kuiz</a><a class="btn" href="#/flash">Karta</a></p>'
     );
   }
   function pageSigned() {
@@ -981,7 +1029,8 @@
         })
         .join("") +
       "</div>" +
-      signedWidget(25, 8, "twos")
+      signedWidget(25, 8, "twos") +
+      '<p class="row"><a class="btn" href="#/practice/signed">Ushtrim</a><a class="btn" href="#/quiz/signed">Kuiz</a></p>'
     );
   }
   function pageFP() {
@@ -993,89 +1042,163 @@
         .map(function (L) {
           return '<a class="card" href="#/lesson/' + L.id + '" style="display:block;margin:.5rem 0">' + esc(L.title) + "</a>";
         })
-        .join("")
+        .join("") +
+      '<p class="row"><a class="btn" href="#/practice/fp">Ushtrim FP</a><a class="btn" href="#/quiz/fp">Kuiz</a></p>'
     );
+  }
+
+  function problemStepsHTML(p) {
+    if (!p || !p.steps) return "";
+    var st = p.steps;
+    if (st.output != null || (st.intSteps && st.intSteps.length) || (st.groups && st.groups.length) || st.expansion) {
+      return stepsHTML(st, p.from || 10, p.to || p.base || 2);
+    }
+    if (st.steps && st.steps.length) {
+      return (
+        "<ol class=\"steps\">" +
+        st.steps
+          .map(function (s) {
+            return "<li>" + esc(s) + "</li>";
+          })
+          .join("") +
+        "</ol>" +
+        (st.bits ? "<p class=\"mono\">" + esc(st.bits) + "</p>" : st.display ? "<p class=\"formula\">" + esc(st.display) + "</p>" : "")
+      );
+    }
+    return "";
+  }
+
+  function questionInputHTML(p, exam) {
+    var html = "<p class=\"mono q-prompt\">" + esc(p.prompt).replace(/\n/g, "<br>") + "</p>";
+    if (p.type === "mcq" || p.type === "choose") {
+      html += (p.options || [])
+        .map(function (op, i) {
+          return (
+            '<label class="q-opt"><input type="radio" name="qz-opt" value="' +
+            esc(op) +
+            '" /> <span class="mono">' +
+            esc(op) +
+            "</span></label>"
+          );
+        })
+        .join("");
+    } else if (p.type === "tf") {
+      html +=
+        '<div class="row"><button type="button" class="btn" data-act="qztf" data-v="true">E vërtetë</button>' +
+        '<button type="button" class="btn" data-act="qztf" data-v="false">E gabuar</button></div>' +
+        '<input type="hidden" id="qz-a" value="" />';
+    } else {
+      html += '<input class="input mono" id="qz-a" aria-label="Përgjigja" />';
+    }
+    if (!exam) {
+      html +=
+        '<div class="hint-bar"><button class="btn" data-act="qzhint" data-n="0">Ndihmë</button></div><div id="qz-hint" class="muted"></div>';
+    }
+    return html;
+  }
+
+  function readQuizAnswer(p) {
+    if (p && (p.type === "mcq" || p.type === "choose")) {
+      var sel = document.querySelector('input[name="qz-opt"]:checked');
+      return sel ? sel.value : "";
+    }
+    return ((document.getElementById("qz-a") || {}).value || "").trim();
   }
 
   /* ---------- practice / quiz / exam ---------- */
   function pagePractice(kind) {
     kind = kind || "convert";
+    var mode = kind === "weak" ? "weak" : kind === "daily" ? "daily" : kind === "exam" ? "exam" : "topic";
+    if (kind === "weak") kind = S.weakest() || "convert";
+    if (kind === "daily" || kind === "exam") kind = "mixed";
     return (
       "<h1>Ushtrime</h1>" +
-      '<div class="row"><label>Lloji <select id="pr-kind" class="input">' +
+      '<p class="lead">Probleme të reja çdo herë — motori llogarit përgjigjen, nuk ka listë të fiksuar.</p>' +
+      '<div class="row">' +
+      '<label>Mënyra <select id="pr-mode" class="input">' +
       [
-        ["convert", "Konvertim rastësor"],
-        ["2->10", "Binar → decimal"],
-        ["10->2", "Decimal → binar"],
-        ["2->8", "Binar → oktal"],
-        ["8->2", "Oktal → binar"],
-        ["2->16", "Binar → hex"],
-        ["16->2", "Hex → binar"],
-        ["10->8", "Decimal → oktal"],
-        ["8->10", "Oktal → decimal"],
-        ["10->16", "Decimal → hex"],
-        ["16->10", "Hex → decimal"],
-        ["8->16", "Oktal → hex"],
-        ["16->8", "Hex → oktal"],
-        ["bin-add", "Mbledhje binare"],
-        ["bin-sub", "Zbritje binare"],
-        ["bin-mul", "Shumëzim binar"],
-        ["bin-div", "Pjesëtim binar"],
-        ["hex-add", "Mbledhje hex"],
-        ["hex-sub", "Zbritje hex"],
-        ["oct-add", "Mbledhje oktale"],
-        ["ones", "1's complement"],
-        ["twos", "2's complement"],
-        ["signed", "Numra me shenjë"],
-        ["fp-add", "FP mbledhje"],
+        ["free", "Ushtrim i lirë"],
+        ["topic", "Sipas temës"],
+        ["weak", "Pikat e dobëta"],
+        ["random", "Rastësor"],
+        ["exam", "Si në provim"],
+        ["daily", "Sfida ditore"],
       ]
         .map(function (x) {
-          return '<option value="' + x[0] + '"' + (x[0] === kind ? " selected" : "") + ">" + x[1] + "</option>";
+          return '<option value="' + x[0] + '"' + (x[0] === mode ? " selected" : "") + ">" + x[1] + "</option>";
         })
         .join("") +
+      "</select></label>" +
+      '<label>Lloji <select id="pr-kind" class="input">' +
+      T.PRACTICE_KINDS.map(function (x) {
+        return '<option value="' + x[0] + '"' + (x[0] === kind ? " selected" : "") + ">" + x[1] + "</option>";
+      }).join("") +
       '</select></label><label>Vështirësi <select id="pr-diff" class="input"><option value="easy">E lehtë</option><option value="medium" selected>Mesatare</option><option value="hard">E vështirë</option><option value="exam">Provimi</option></select></label>' +
-      '<button class="btn primary" data-act="prnew">Problem i ri</button></div>' +
+      '<button class="btn primary" data-act="prnew">Gjenero ushtrim të ri</button>' +
+      '<a class="btn" href="#/practice/weak">Ushtrim gabimesh</a></div>' +
       '<article class="card" id="pr-box"></article>'
     );
   }
-  function newPractice() {
+  function resolvePracticeKind() {
+    var mode = (document.getElementById("pr-mode") || {}).value || "topic";
     var kind = (document.getElementById("pr-kind") || {}).value || "convert";
     var diff = (document.getElementById("pr-diff") || {}).value || "medium";
-    ui.practice = M.randomProblem(kind, diff);
-    var p = ui.practice;
+    if (mode === "weak") {
+      var w = S.weakestList(4);
+      kind = w.length ? w[Math.floor(Math.random() * w.length)].topic : S.weakest() || "mixed";
+    } else if (mode === "random") kind = "mixed";
+    else if (mode === "exam") {
+      kind = "mixed";
+      diff = "exam";
+    } else if (mode === "daily") {
+      return { kind: "daily", diff: "medium", p: dailyChallenge() };
+    }
+    return { kind: kind, diff: diff };
+  }
+  function newPractice() {
+    var r = resolvePracticeKind();
+    var p = r.p || T.generateExercise(r.kind, r.diff);
+    ui.practice = p;
+    ui.practice.attempts = 0;
+    ui.practice.hintsUsed = 0;
     var box = document.getElementById("pr-box");
     if (!box) return;
     box.innerHTML =
-      "<p class=\"mono\">" +
+      "<p class=\"muted\">" +
+      esc(T.topicLabel(p.topic || r.kind)) +
+      '</p><p class="mono q-prompt">' +
       esc(p.prompt) +
       '</p><div class="row"><input class="input mono" id="pr-ans" aria-label="Përgjigja" /><button class="btn primary" data-act="prcheck">Kontrollo</button>' +
-      '<button class="btn" data-act="prhint" data-n="0">Ndihmë</button></div><div id="pr-fb"></div>';
+      '<button class="btn" data-act="prhint" data-n="0">Ndihmë</button>' +
+      '<button class="btn" data-act="prsteps">Shfaq hapat</button></div>' +
+      '<div id="pr-hint" class="muted"></div><div id="pr-fb"></div>';
   }
   function practiceCheck() {
     var p = ui.practice;
     if (!p) return;
     var ans = (document.getElementById("pr-ans") || {}).value;
-    var base = p.to || p.base || 10;
-    var ok = M.equal(ans, p.answer, base) || String(ans).trim().toUpperCase() === String(p.answer).toUpperCase();
-    S.recordPractice(p.kind || "convert", ok);
+    p.attempts = (p.attempts || 0) + 1;
+    var res = T.checkAnswer(p, ans);
+    S.recordAttempt({
+      topic: p.topic || p.kind || "convert",
+      question: p.prompt,
+      user: ans,
+      correct: p.answer,
+      ok: res.ok,
+      attempts: p.attempts,
+      hints: p.hintsUsed || 0,
+      source: "exercise",
+    });
     var fb = document.getElementById("pr-fb");
-    var miss = M.analyzeMistake(ans, p.answer, { base: base, kind: p.kind, to: p.to, original: p.question });
-    var steps = "";
-    if (p.steps && p.steps.steps) steps = "<ol class=\"steps\">" + p.steps.steps.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ol>";
-    else if (p.steps && p.steps.intSteps) steps = stepsHTML(p.steps, p.from || 10, p.to || 2);
     fb.innerHTML =
-      (ok
-        ? '<p class="feedback ok">Saktë.</p>'
-        : '<p class="feedback bad">Jo plotësisht.</p><p>' +
-          esc(miss || "") +
-          "</p>") +
+      (res.ok ? '<p class="feedback ok">Saktë.</p>' : '<p class="feedback bad">Jo plotësisht.</p><p>' + esc(res.miss || "") + "</p>") +
       "<p>Përgjigja jote: <span class=\"mono\">" +
       esc(ans) +
       '</span><br>E saktë: <span class="mono">' +
       esc(p.answer) +
-      "</span></p>" +
-      "<h3>Hapat</h3>" +
-      steps;
+      "</span></p><h3>Hapat</h3>" +
+      problemStepsHTML(p) +
+      '<p class="row"><button class="btn primary" data-act="prnew">Gjenero ushtrim të ri</button></p>';
   }
 
   function pageQuiz() {

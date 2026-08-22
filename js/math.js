@@ -826,13 +826,60 @@
     return min + Math.floor(Math.random() * (max - min + 1));
   }
 
+  function signedName(m) {
+    return { "sign-magnitude": "shenjë-madhësi", ones: "1's complement", twos: "2's complement" }[m];
+  }
+
+  function randomMantissa(difficulty) {
+    var n = difficulty === "easy" ? randInt(3, 4) : difficulty === "medium" ? randInt(3, 5) : randInt(4, 6);
+    var s = "0.";
+    var i, bit, has1 = false;
+    for (i = 0; i < n; i++) {
+      bit = Math.random() < 0.55 ? "1" : "0";
+      if (bit === "1") has1 = true;
+      s += bit;
+    }
+    if (!has1) s = "0.1" + s.slice(4);
+    return s;
+  }
+
+  function randomExp(difficulty) {
+    if (difficulty === "easy") return randInt(1, 3);
+    if (difficulty === "medium") return randInt(1, 5);
+    return randInt(1, 7);
+  }
+
+  function intOnly(s) {
+    return String(s || "0").replace(/^-/, "").split(".")[0] || "0";
+  }
+
   function randomProblem(kind, difficulty) {
+    difficulty = difficulty || "medium";
     var easy = difficulty === "easy";
     var hard = difficulty === "hard" || difficulty === "exam";
-    var n, a, b, w, from, to, bases, pair;
+    var n, a, b, w, from, to, bases, pair, t, sr, method, fp, m1, m2, e1, e2, r;
     bases = [2, 8, 10, 16];
-    if (kind === "convert" || kind.indexOf("->") >= 0) {
-      if (kind.indexOf("->") >= 0) {
+
+    if (kind === "mixed" || kind === "systems") {
+      var mix = [
+        "10->2", "2->10", "10->16", "2->8", "bin-add", "ones", "twos", "signed", "fp-add",
+      ];
+      if (kind === "systems") mix = ["10->2", "2->10", "8->10", "16->10", "10->8", "10->16"];
+      return randomProblem(mix[randInt(0, mix.length - 1)], difficulty);
+    }
+    if (kind === "binary") return randomProblem(["2->10", "10->2", "bin-add"][randInt(0, 2)], difficulty);
+    if (kind === "decimal") return randomProblem(["10->2", "10->8", "10->16"][randInt(0, 2)], difficulty);
+    if (kind === "octal") return randomProblem(["8->10", "10->8", "8->2", "oct-add"][randInt(0, 3)], difficulty);
+    if (kind === "hex") return randomProblem(["16->10", "10->16", "16->2", "hex-add"][randInt(0, 3)], difficulty);
+    if (kind === "dec-bin" || kind === "10<->2") return randomProblem(Math.random() < 0.5 ? "10->2" : "2->10", difficulty);
+    if (kind === "dec-oct" || kind === "10<->8") return randomProblem(Math.random() < 0.5 ? "10->8" : "8->10", difficulty);
+    if (kind === "dec-hex" || kind === "10<->16") return randomProblem(Math.random() < 0.5 ? "10->16" : "16->10", difficulty);
+    if (kind === "bin-oct" || kind === "2<->8") return randomProblem(Math.random() < 0.5 ? "2->8" : "8->2", difficulty);
+    if (kind === "bin-hex" || kind === "2<->16") return randomProblem(Math.random() < 0.5 ? "2->16" : "16->2", difficulty);
+    if (kind === "oct-hex" || kind === "8<->16") return randomProblem(Math.random() < 0.5 ? "8->16" : "16->8", difficulty);
+
+    if (kind === "convert" || String(kind).indexOf("->") >= 0) {
+      if (String(kind).indexOf("->") >= 0) {
         pair = kind.split("->");
         from = Number(pair[0]);
         to = Number(pair[1]);
@@ -842,95 +889,149 @@
         if (from === to) to = bases[(bases.indexOf(from) + 1) % 4];
       }
       n = randomNumber(from, difficulty);
+      t = convert(n, from, to);
       return {
         kind: "convert",
+        topic: from + "->" + to,
         from: from,
         to: to,
         prompt: "Konverto " + n + sub(from) + " në " + nameBase(to) + ".",
         question: n,
-        answer: convert(n, from, to).output,
-        steps: convert(n, from, to),
+        answer: t.output,
+        steps: t,
       };
     }
     if (kind === "bin-add" || kind === "add") {
       a = randomNumber(2, difficulty);
       b = randomNumber(2, difficulty);
-      return { kind: "add", base: 2, prompt: a + "₂ + " + b + "₂ = ?", a: a, b: b, answer: add(a, b, 2).result, steps: add(a, b, 2) };
+      r = add(a, b, 2);
+      return { kind: "add", topic: "bin-add", base: 2, prompt: a + "₂ + " + b + "₂ = ?", a: a, b: b, answer: r.result, steps: r };
     }
     if (kind === "bin-sub") {
       a = randomNumber(2, easy ? "easy" : difficulty);
       b = randomNumber(2, "easy");
-      return { kind: "sub", base: 2, prompt: a + "₂ − " + b + "₂ = ?", a: a, b: b, answer: subtract(a, b, 2).result, steps: subtract(a, b, 2) };
+      r = subtract(a, b, 2);
+      return { kind: "sub", topic: "bin-sub", base: 2, prompt: a + "₂ − " + b + "₂ = ?", a: a, b: b, answer: r.result, steps: r };
     }
     if (kind === "bin-mul") {
-      a = randomNumber(2, "easy");
-      b = easy ? String(randInt(0, 1)) : randomNumber(2, "easy");
-      return { kind: "mul", base: 2, prompt: a + "₂ × " + b + "₂ = ?", a: a, b: b, answer: multiply(a, b, 2).result, steps: multiply(a, b, 2) };
+      a = intOnly(randomNumber(2, easy ? "easy" : "medium"));
+      b = convert(String(randInt(2, easy ? 3 : 11)), 10, 2).output;
+      r = multiply(a, b, 2);
+      return { kind: "mul", topic: "bin-mul", base: 2, prompt: a + "₂ × " + b + "₂ = ?", a: a, b: b, answer: r.result, steps: r };
     }
     if (kind === "bin-div") {
-      b = easy ? "10" : ["10", "11", "101"][randInt(0, 2)];
-      a = multiply(b, randomNumber(2, "easy"), 2).result.replace(/\..*/, "");
-      return { kind: "div", base: 2, prompt: a + "₂ : " + b + "₂ = ?", a: a, b: b, answer: divide(a, b, 2, 8).result, steps: divide(a, b, 2, 8) };
+      b = easy ? "10" : ["10", "11", "101", "110"][randInt(0, hard ? 3 : 2)];
+      a = multiply(b, randomNumber(2, easy ? "easy" : "medium").replace(/\..*/, "") || "11", 2).result.replace(/\..*/, "");
+      r = divide(a, b, 2, 8);
+      return { kind: "div", topic: "bin-div", base: 2, prompt: a + "₂ ÷ " + b + "₂ = ?", a: a, b: b, answer: r.result, steps: r };
     }
     if (kind === "hex-add") {
       a = randomNumber(16, difficulty);
       b = randomNumber(16, difficulty);
-      return { kind: "add", base: 16, prompt: a + "₁₆ + " + b + "₁₆ = ?", a: a, b: b, answer: add(a, b, 16).result, steps: add(a, b, 16) };
+      r = add(a, b, 16);
+      return { kind: "add", topic: "hex-add", base: 16, prompt: a + "₁₆ + " + b + "₁₆ = ?", a: a, b: b, answer: r.result, steps: r };
     }
     if (kind === "hex-sub") {
       a = randomNumber(16, difficulty);
       b = randomNumber(16, "easy");
-      return { kind: "sub", base: 16, prompt: a + "₁₆ − " + b + "₁₆ = ?", a: a, b: b, answer: subtract(a, b, 16).result, steps: subtract(a, b, 16) };
+      r = subtract(a, b, 16);
+      return { kind: "sub", topic: "hex-sub", base: 16, prompt: a + "₁₆ − " + b + "₁₆ = ?", a: a, b: b, answer: r.result, steps: r };
     }
     if (kind === "oct-add") {
       a = randomNumber(8, difficulty);
       b = randomNumber(8, difficulty);
-      return { kind: "add", base: 8, prompt: a + "₈ + " + b + "₈ = ?", a: a, b: b, answer: add(a, b, 8).result, steps: add(a, b, 8) };
+      r = add(a, b, 8);
+      return { kind: "add", topic: "oct-add", base: 8, prompt: a + "₈ + " + b + "₈ = ?", a: a, b: b, answer: r.result, steps: r };
     }
     if (kind === "ones") {
-      n = randomNumber(2, easy ? "easy" : difficulty).replace(/\..*/, "");
-      return { kind: "ones", prompt: "Gjej komplementin e parë të " + n + "₂", question: n, answer: onesComplement(n).bm1, steps: onesComplement(n) };
+      n = intOnly(randomNumber(2, easy ? "easy" : difficulty));
+      t = onesComplement(n);
+      return { kind: "ones", topic: "ones", prompt: "Gjej komplementin e parë (1's) të " + n + "₂", question: n, answer: t.bm1, original: n, steps: t, base: 2 };
     }
     if (kind === "twos") {
-      n = randomNumber(2, easy ? "easy" : difficulty).replace(/\..*/, "");
-      w = Math.max(n.length, 4);
-      var t = twosComplement(n, w);
-      return { kind: "twos", prompt: "Gjej komplementin e dytë të " + n + "₂ (" + w + " bite)", question: n, answer: t.b, original: n, steps: t };
+      n = intOnly(randomNumber(2, easy ? "easy" : difficulty));
+      w = Math.max(n.length, easy ? 4 : hard ? 8 : 6);
+      t = twosComplement(n, w);
+      return { kind: "twos", topic: "twos", prompt: "Gjej komplementin e dytë (2's) të " + n + "₂ (" + w + " bite)", question: n, answer: t.b, original: n, steps: t, base: 2 };
     }
-    if (kind === "signed") {
-      n = easy ? randInt(3, 12) : randInt(5, 25);
-      w = hard ? 8 : 5;
-      method = ["sign-magnitude", "ones", "twos"][randInt(0, 2)];
-      var sr = signedBits(-n, w, method);
+    if (kind === "b-comp") {
+      n = intOnly(randomNumber(2, difficulty));
+      w = Math.max(n.length, 4);
+      t = bComplement(n, 2, w);
+      return { kind: "twos", topic: "b-comp", prompt: "Gjej B-komplementin e " + n + "₂ (B=2, " + w + " bite).", question: n, answer: t.b, original: n, steps: t, base: 2 };
+    }
+    if (kind === "bm1") {
+      n = intOnly(randomNumber(2, difficulty));
+      t = bm1Complement(n, 2);
+      return { kind: "ones", topic: "bm1", prompt: "Gjej (B−1)-komplementin e " + n + "₂ (B=2).", question: n, answer: t.bm1, original: n, steps: t, base: 2 };
+    }
+    if (kind === "comp-sub") {
+      a = intOnly(randomNumber(2, easy ? "easy" : difficulty));
+      b = intOnly(randomNumber(2, "easy"));
+      w = Math.max(a.length, b.length, 4);
+      a = padLeft(parse(a, 2).int, w).map(digitToChar).join("");
+      b = padLeft(parse(b, 2).int, w).map(digitToChar).join("");
+      t = subtractByComplement(a, b, 2, "b");
+      return { kind: "comp-sub", topic: "comp-sub", prompt: "Zbrit me 2's complement: " + a + "₂ − " + b + "₂", a: a, b: b, answer: t.result, steps: t, base: 2 };
+    }
+    if (kind === "signed" || kind === "sign-mag" || kind === "signed-ones" || kind === "signed-twos") {
+      n = easy ? randInt(3, 12) : hard ? randInt(9, 45) : randInt(5, 25);
+      w = hard ? 8 : easy ? 5 : randInt(5, 8);
+      if (n >= Math.pow(2, w - 1)) n = randInt(1, Math.pow(2, w - 1) - 1);
+      method = kind === "sign-mag" ? "sign-magnitude" : kind === "signed-ones" ? "ones" : kind === "signed-twos" ? "twos" : ["sign-magnitude", "ones", "twos"][randInt(0, 2)];
+      sr = signedBits(-n, w, method);
       return {
         kind: "signed",
+        topic: kind === "signed" ? method : kind,
         prompt: "Përfaqëso −" + n + " me " + w + " bite në " + signedName(method) + ".",
         answer: sr.bits,
         steps: sr,
+        base: 2,
+        mag: n,
+        width: w,
+        method: method,
       };
     }
-    if (kind === "fp-add") {
+    if (kind === "fp-add" || kind === "fp-sub" || kind === "fp-mul" || kind === "fp-div" || kind === "fp") {
+      if (kind === "fp") kind = ["fp-add", "fp-sub", "fp-mul", "fp-div"][randInt(0, 3)];
+      m1 = randomMantissa(difficulty);
+      m2 = randomMantissa(difficulty);
+      e1 = randomExp(difficulty);
+      e2 = randomExp(difficulty);
+      if (kind === "fp-div") m2 = randomMantissa("easy").replace(/0+$/, "") || "0.1";
+      fp = { "fp-add": fpAdd, "fp-sub": fpSub, "fp-mul": fpMul, "fp-div": fpDiv }[kind](m1, e1, m2, e2);
       return {
         kind: "fp",
-        prompt: "Mbledh (0.110)₂×2^3 me (0.101)₂×2^1",
-        answer: fpAdd("0.110", 3, "0.101", 1).display,
-        steps: fpAdd("0.110", 3, "0.101", 1),
+        topic: kind,
+        prompt:
+          (kind === "fp-add" ? "Mbledh " : kind === "fp-sub" ? "Zbrit " : kind === "fp-mul" ? "Shumëzo " : "Pjesëto ") +
+          "(" + m1 + ")₂×2^" + e1 + " dhe (" + m2 + ")₂×2^" + e2 + ".",
+        answer: fp.display,
+        steps: fp,
+        m1: m1,
+        m2: m2,
+        e1: e1,
+        e2: e2,
       };
     }
     return randomProblem("2->10", difficulty);
   }
 
-  var method;
-  function signedName(m) {
-    return { "sign-magnitude": "shenjë-madhësi", ones: "1's complement", twos: "2's complement" }[m];
-  }
-
   function randomNumber(base, difficulty) {
-    var bits = difficulty === "easy" ? randInt(2, 5) : difficulty === "medium" ? randInt(4, 8) : randInt(6, 10);
-    var v = randInt(1, Math.min(2000, Math.pow(base, Math.min(bits, 4)) - 1) || 15);
-    var s = convert(String(v), 10, base).output.replace(/\..*/, "");
-    if ((difficulty === "medium" || difficulty === "hard" || difficulty === "exam") && Math.random() > 0.55) {
-      var fracChoices = { 2: ["01", "1", "11", "101"], 8: ["4", "2", "6"], 10: ["5", "25", "125", "8125"], 16: ["8", "4", "C"] };
+    var maxInt;
+    if (difficulty === "easy") maxInt = base === 2 ? randInt(3, 31) : randInt(4, 48);
+    else if (difficulty === "medium") maxInt = base === 2 ? randInt(16, 255) : randInt(20, 400);
+    else if (difficulty === "exam") maxInt = base === 2 ? randInt(64, 1023) : randInt(80, 2500);
+    else maxInt = base === 2 ? randInt(32, 511) : randInt(40, 900);
+    var s = convert(String(maxInt), 10, base).output.replace(/\..*/, "");
+    var wantFrac = difficulty === "easy" ? Math.random() > 0.88 : difficulty === "medium" ? Math.random() > 0.5 : Math.random() > 0.35;
+    if (wantFrac) {
+      var fracChoices = {
+        2: ["1", "01", "11", "101", "011", "1101"],
+        8: ["4", "2", "6", "25"],
+        10: ["5", "25", "125", "75", "8125"],
+        16: ["8", "4", "C", "2"],
+      };
       var fr = fracChoices[base] || ["5"];
       s += "." + fr[randInt(0, fr.length - 1)];
     }
@@ -1002,6 +1103,8 @@
     analyzeMistake: analyzeMistake,
     randomProblem: randomProblem,
     randomNumber: randomNumber,
+    randInt: randInt,
+    signedName: signedName,
     runSelfTests: runSelfTests,
     digitToChar: digitToChar,
     padLeft: padLeft,

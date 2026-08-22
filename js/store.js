@@ -13,27 +13,45 @@
       lastActive: null,
       completed: {},
       lessonObj: {},
-      practice: { solved: 0, correct: 0, byTopic: {} },
+      practice: { solved: 0, correct: 0, byTopic: {}, exercises: 0 },
       quizHistory: [],
       examHistory: [],
       mistakes: {},
+      mistakeLog: [],
       review: [],
       badges: {},
-      daily: { date: null, done: false },
-      flash: { i: 0, known: {} },
+      daily: { date: null, done: false, items: null },
+      flash: { i: 0, known: {}, weak: {}, seen: {}, reviewed: 0, mastered: 0 },
+      stats: {
+        quizzes: 0,
+        questions: 0,
+        correct: 0,
+        incorrect: 0,
+        flashReviewed: 0,
+        flashMastered: 0,
+        exercises: 0,
+      },
     };
+  }
+
+  function mergeState(s) {
+    var d = defaultState();
+    Object.keys(d).forEach(function (k) {
+      if (s[k] == null) s[k] = d[k];
+      else if (d[k] && typeof d[k] === "object" && !Array.isArray(d[k]) && typeof s[k] === "object" && s[k]) {
+        Object.keys(d[k]).forEach(function (k2) {
+          if (s[k][k2] == null) s[k][k2] = d[k][k2];
+        });
+      }
+    });
+    return s;
   }
 
   function load() {
     try {
       var raw = localStorage.getItem(KEY);
       if (!raw) return defaultState();
-      var s = JSON.parse(raw);
-      var d = defaultState();
-      Object.keys(d).forEach(function (k) {
-        if (s[k] == null) s[k] = d[k];
-      });
-      return s;
+      return mergeState(JSON.parse(raw));
     } catch (e) {
       return defaultState();
     }
@@ -88,33 +106,100 @@
     else {
       state.mistakes[topic] = (state.mistakes[topic] || 0) + 1;
       state.review.push({ topic: topic, at: Date.now() });
+      if (state.review.length > 80) state.review = state.review.slice(-80);
     }
     addXP(ok ? 12 : 2);
   }
 
-  function weakest() {
+  function recordAttempt(info) {
+    info = info || {};
+    var topic = info.topic || "mixed";
+    recordPractice(topic, !!info.ok);
+    state.stats.questions += 1;
+    if (info.ok) state.stats.correct += 1;
+    else state.stats.incorrect += 1;
+    if (info.source === "exercise") {
+      state.practice.exercises = (state.practice.exercises || 0) + 1;
+      state.stats.exercises += 1;
+    }
+    state.mistakeLog = state.mistakeLog || [];
+    state.mistakeLog.push({
+      topic: topic,
+      question: info.question || "",
+      user: info.user || "",
+      correct: info.correct || "",
+      ok: !!info.ok,
+      attempts: info.attempts || 1,
+      hints: info.hints || 0,
+      at: Date.now(),
+    });
+    if (state.mistakeLog.length > 250) state.mistakeLog = state.mistakeLog.slice(-250);
+    save(state);
+  }
+
+  function recordQuiz(pct, exam, n) {
+    var rec = { at: Date.now(), pct: pct, exam: !!exam, n: n || 0 };
+    state.quizHistory.push(rec);
+    if (exam) state.examHistory.push(rec);
+    state.stats.quizzes += 1;
+    if (state.quizHistory.length > 40) state.quizHistory = state.quizHistory.slice(-40);
+    save(state);
+  }
+
+  function recordFlash(id, knew) {
+    state.flash.seen = state.flash.seen || {};
+    state.flash.known = state.flash.known || {};
+    state.flash.weak = state.flash.weak || {};
+    state.flash.seen[id] = true;
+    state.flash.reviewed = (state.flash.reviewed || 0) + 1;
+    state.stats.flashReviewed += 1;
+    if (knew) {
+      state.flash.known[id] = true;
+      delete state.flash.weak[id];
+      state.flash.mastered = Object.keys(state.flash.known).length;
+      state.stats.flashMastered = state.flash.mastered;
+      addXP(4);
+    } else {
+      delete state.flash.known[id];
+      state.flash.weak[id] = (state.flash.weak[id] || 0) + 1;
+      addXP(1);
+    }
+  }
+
+  function topicStats() {
     var t,
-      worst = null,
-      worstR = 2;
+      list = [];
     for (t in state.practice.byTopic) {
       var x = state.practice.byTopic[t];
-      if (x.n >= 2) {
-        var r = x.ok / x.n;
-        if (r < worstR) {
-          worstR = r;
-          worst = t;
-        }
-      }
+      if (!x || !x.n) continue;
+      list.push({ topic: t, ok: x.ok, n: x.n, rate: x.ok / x.n });
     }
-    var m,
-      max = 0;
-    for (m in state.mistakes) {
-      if (state.mistakes[m] > max) {
-        max = state.mistakes[m];
-        if (!worst) worst = m;
-      }
-    }
-    return worst;
+    list.sort(function (a, b) {
+      return a.rate - b.rate || b.n - a.n;
+    });
+    return list;
+  }
+
+  function weakest() {
+    var list = topicStats().filter(function (x) {
+      return x.n >= 2;
+    });
+    return list.length ? list[0].topic : null;
+  }
+
+  function strongest() {
+    var list = topicStats().filter(function (x) {
+      return x.n >= 2;
+    });
+    return list.length ? list[list.length - 1].topic : null;
+  }
+
+  function weakestList(k) {
+    return topicStats()
+      .filter(function (x) {
+        return x.n >= 2;
+      })
+      .slice(0, k || 5);
   }
 
   function maybeBadges() {
@@ -157,8 +242,14 @@
     },
     markObjective: markObjective,
     recordPractice: recordPractice,
+    recordAttempt: recordAttempt,
+    recordQuiz: recordQuiz,
+    recordFlash: recordFlash,
     addXP: addXP,
     weakest: weakest,
+    strongest: strongest,
+    weakestList: weakestList,
+    topicStats: topicStats,
     accuracy: accuracy,
     overall: overall,
     touchStreak: touchStreak,
